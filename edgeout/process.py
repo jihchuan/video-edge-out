@@ -1,6 +1,6 @@
 """Decode aligned frames, find cuts, and stabilize each shot separately."""
 
-from contextlib import contextmanager
+from contextlib import closing, contextmanager, nullcontext
 from fractions import Fraction
 from pathlib import Path
 import subprocess
@@ -75,39 +75,47 @@ def _shot_bounds(src, w, h, rate, expected_frames):
             changes.append(0.0 if previous is None else cv.mean(cv.absdiff(gray, previous))[0])
             previous = gray
     if len(changes) != expected_frames:
-        raise RuntimeError("The source and Vision masks contain different frame counts.")
+        raise RuntimeError("The source and masks contain different frame counts.")
     boundaries = find_cuts(changes)
     return list(zip(boundaries, boundaries[1:]))
 
 
-def _seat_tracks(src, person, w, h, rate, shots, model, pose):
-    from .seats import analyse, load_network
+def _seat_tracks(src, person, w, h, rate, shots, network, pose, *, max_samples=None):
+    from .seats import analyse
 
-    network = load_network(model)
     step = max(1, round(float(Fraction(rate)) * 0.6))
     ratio = min(640 / max(w, h), 1)
     sample = (step, max(1, round(w * ratio)), max(1, round(h * ratio)))
-    tracks = []
     with reader(src, w, h, rate, sample) as video, reader(person, w, h, sample=sample) as alpha:
         frame = 0
-        for _, end in shots:
-            group = []
-            while frame < end:
-                image = next(video, None)
-                matte = next(alpha, None)
-                if image is None or matte is None:
-                    raise RuntimeError("A mask or source frame is missing from the support furniture survey.")
-                group.append((frame, image, matte))
-                frame += step
-            tracks.append(analyse(group, network, pose))
-    return tracks
+        for start, end in shots:
+            while start < end:
+                stop = end if max_samples is None else min(end, start + step * max_samples)
+                group = []
+                while frame < stop:
+                    image = next(video, None)
+                    matte = next(alpha, None)
+                    if image is None or matte is None:
+                        raise RuntimeError("A mask or source frame is missing from the support furniture survey.")
+                    group.append((frame, image, matte))
+                    frame += step
+                yield stop, analyse(group, network, pose)
+                start = stop
 
 
-def polish(src, person, objects, w, h, rate, frames, dst, seat_model=None, pose=None):
+def polish(src, person, objects, w, h, rate, frames, dst, seat_model=None, pose=None, *, seat_network=None):
     shots = _shot_bounds(src, w, h, rate, frames)
-    tracks = [None] * len(shots)
     if seat_model is not None:
-        tracks = _seat_tracks(src, person, w, h, rate, shots, seat_model, pose)
+        from .seats import load_network
+
+        seat_network = load_network(seat_model)
+    if seat_network is None:
+        tracks = ((end, None) for _, end in shots)
+    else:
+        # Limit the portable survey to short windows so a long uninterrupted
+        # shot never accumulates all its sampled images and tracking anchors.
+        max_samples = 16 if objects is None else None
+        tracks = _seat_tracks(src, person, w, h, rate, shots, seat_network, pose, max_samples=max_samples)
 
     stabilizer = Stabilizer(w, h)
     cmd = [
@@ -116,34 +124,45 @@ def polish(src, person, objects, w, h, rate, frames, dst, seat_model=None, pose=
     ]
     try:
         with (
+            closing(tracks),
             reader(src, w, h, rate) as video,
             reader(person, w, h) as people,
-            reader(objects, w, h) as instances,
+            (reader(objects, w, h) if objects is not None else nullcontext()) as instances,
             subprocess.Popen(cmd, stdin=subprocess.PIPE) as writer,
         ):
-            def inputs(start, end, seat):
-                for index in range(start, end):
-                    image = next(video, None)
-                    person_mask = next(people, None)
-                    object_mask = next(instances, None)
-                    if image is None or person_mask is None or object_mask is None:
-                        raise RuntimeError("A source or mask frame is missing during stabilization.")
-                    alpha = combine(person_mask, object_mask, expand_instance_support=seat_model is not None)
-                    if seat is not None:
-                        alpha = include_seat(seat, index, image, alpha, person_mask, object_mask)
-                    yield stabilizer.frame(index, image, alpha)
+            def inputs(start, end):
+                while start < end:
+                    stop, seat = next(tracks)
+                    for index in range(start, stop):
+                        image = next(video, None)
+                        alpha = next(people, None)
+                        if image is None or alpha is None:
+                            raise RuntimeError("A source or mask frame is missing during stabilization.")
+                        if instances is not None:
+                            object_mask = next(instances, None)
+                            if object_mask is None:
+                                raise RuntimeError("A source or mask frame is missing during stabilization.")
+                            base = combine(alpha, object_mask, expand_instance_support=seat_model is not None)
+                            if seat is not None:
+                                base = include_seat(seat, index, image, base, alpha, object_mask)
+                            alpha = base
+                        elif seat is not None:
+                            alpha = seat(index, image, alpha)
+                        yield stabilizer.frame(index, image, alpha)
+                    start = stop
 
             written = 0
-            for (start, end), seat in zip(shots, tracks, strict=True):
-                for index, alpha in stabilizer.pass_shot(inputs(start, end, seat)):
+            for start, end in shots:
+                for index, alpha in stabilizer.pass_shot(inputs(start, end)):
                     if index != written:
                         raise RuntimeError("A mask frame was returned out of order.")
                     writer.stdin.write(alpha.tobytes())
                     written += 1
+            next(tracks, None)
             writer.stdin.close()
             if writer.wait() or written != frames:
                 raise RuntimeError("Could not finish the stabilized mask.")
     except BrokenPipeError as error:
         raise RuntimeError("FFmpeg could not write the stabilized mask.") from error
     except cv.error as error:
-        raise RuntimeError(f"OpenCV could not stabilize the Vision masks: {error}") from error
+        raise RuntimeError(f"OpenCV could not stabilize the masks: {error}") from error

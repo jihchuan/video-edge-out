@@ -38,7 +38,7 @@ def load_network(model):
     try:
         return cv.dnn.readNetFromONNX(str(model))
     except cv.error as error:
-        raise RuntimeError(f"Could not load the support furniture model {model.name}.") from error
+        raise RuntimeError(f"Could not load the RF-DETR model {model.name}.") from error
 
 
 def _person_geometry(alpha):
@@ -95,20 +95,31 @@ def _supports_person(matte, person, kind, confidence):
     return int(contact.sum()) >= max(16, int(area * (0.012 if chair_back else 0.018)))
 
 
-def _candidates(frame, bgr, person, network):
-    height, width = bgr.shape[:2]
+def predict_instances(bgr, network):
+    """Run the shared RF-DETR model and return class scores and mask logits."""
     rgb = cv.resize(bgr, _INPUT_SIZE, interpolation=cv.INTER_AREA)[:, :, ::-1]
     model_input = ((rgb.astype(np.float32) / 255 - _MEAN) / _STD).transpose(2, 0, 1)
     try:
         network.setInput(model_input[np.newaxis, ...])
         outputs = network.forward(network.getUnconnectedOutLayersNames())
     except cv.error as error:
-        raise RuntimeError("OpenCV could not run the support furniture model.") from error
+        raise RuntimeError("OpenCV could not run the RF-DETR model.") from error
     # The exported box, class and mask tensors have different dimensions.
     scores = next((tensor[0] for tensor in outputs if tensor.ndim == 3 and tensor.shape[-1] == 91), None)
     masks = next((tensor[0] for tensor in outputs if tensor.ndim == 4), None)
     if scores is None or masks is None or len(scores) != len(masks):
-        raise RuntimeError("The support furniture model must provide RF-DETR class scores and instance masks.")
+        raise RuntimeError("The RF-DETR model must provide class scores and instance masks.")
+    return scores, masks
+
+
+def instance_matte(mask, size):
+    logits = cv.resize(mask, size, interpolation=cv.INTER_LINEAR)
+    return np.rint(255 / (1 + np.exp(-np.clip(2.0 * logits, -20, 20)))).astype(np.uint8)
+
+
+def _candidates(frame, bgr, person, network):
+    height, width = bgr.shape[:2]
+    scores, masks = predict_instances(bgr, network)
     candidates = []
     for kind in _SEAT_CLASSES:
         indices = np.flatnonzero(scores[:, kind] >= (-3.12 if kind == 62 else -1.0))
@@ -117,8 +128,7 @@ def _candidates(frame, bgr, person, network):
             # Reject queries that strongly describe a different category.
             if scores[index, kind] < scores[index].max() - (1.7 if kind == 62 else 1.0):
                 continue
-            logits = cv.resize(masks[index], (width, height), interpolation=cv.INTER_LINEAR)
-            matte = np.rint(255 / (1 + np.exp(-np.clip(2.0 * logits, -20, 20)))).astype(np.uint8)
+            matte = instance_matte(masks[index], (width, height))
             if _supports_person(matte, person, kind, confidence):
                 candidates.append(_Candidate(frame, kind, confidence, matte))
     return sorted(candidates, key=lambda candidate: candidate.confidence, reverse=True)
@@ -311,7 +321,7 @@ def analyse(samples, network, pose):
     if not stable:
         return None
     track = max(stable, key=lambda t: sum(c.confidence for c in t))
-    if _has_upright_pose(track, images, pose):
+    if pose is not None and _has_upright_pose(track, images, pose):
         return None
     anchors = [_anchor(candidate, *images[candidate.frame]) for candidate in track]
     frames = [anchor.frame for anchor in anchors]
@@ -339,7 +349,7 @@ def analyse(samples, network, pose):
             if contribution is not None:
                 roi, matte = contribution
                 seat[roi] = np.maximum(seat[roi], matte)
-        # The track has passed the shape and posture checks. A forearm can
+        # The track has passed the support checks. A forearm can
         # temporarily obscure enough of the seat to fail the same shape test.
         half = max(3, round(min(height, width) * 0.032))
         kernel = np.ones((2 * half + 1,) * 2, np.uint8)

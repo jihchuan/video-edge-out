@@ -4,7 +4,9 @@
 
 The Mac path runs two Apple Vision requests. A person mask anchors the subject. A foreground instance mask contributes detail where it overlaps the person. A shot survey separates cuts. The optional furniture pass follows a supporting chair or sofa and joins the masks along their shared seam.
 
-A short motion-aligned pass and a longer colour-weighted pass reduce intermittent holes. Only nearby frames use optical flow in the longer pass. Its more distant samples compare colours at fixed coordinates. To reduce pale or dark fringes, the Mac path also estimates local foreground and background colours and reduces uncertain coverage where pixels match the background. It leaves fully opaque pixels intact.
+The portable CPU path uses RF-DETR Seg Nano to find people in every frame. A narrow replicated border keeps the model from fading out a person cropped by the frame. The tool removes that border before it filters the mask. The optional seat survey checks contact over short windows of up to 16 samples. It has no body pose check. A chair may appear or disappear when the evidence changes between windows.
+
+A short motion-aligned pass and a longer colour-weighted pass reduce intermittent holes. Only nearby frames use optical flow in the longer pass. Its more distant samples compare colours at fixed coordinates. To reduce pale or dark fringes, both cutout paths also estimate local foreground and background colours and reduce uncertain coverage where pixels match the background. The fringe correction leaves fully opaque pixels intact.
 
 The final filter, also available on its own as `stabilize`, compares the previous and next masks at pixels that change. Motion estimates must map back near the starting point. A colour check at full resolution protects details that can disappear in a reduced image. A median rejects short outliers. Two more frames help distinguish a two-frame dropout from an alternating pattern. The calculation uses the input masks as evidence, so an earlier correction cannot propagate indefinitely.
 
@@ -39,7 +41,7 @@ Compare scores only for the same clip, timing and analysis size. A persistent ho
 
 ## Model and research notes
 
-The optional [RF-DETR Seg Nano checkpoint](https://huggingface.co/Roboflow/rf-detr-seg-nano) is published by Roboflow. The [ONNX conversion](https://huggingface.co/PierreMarieCurie/rf-detr-onnx/blob/94f91976449c187be38e649863e3dadecc312437/rf-detr-seg-nano.onnx) is separate. Its expected SHA-256 is `8d4ee9744d56cbdfe0de410bd248bbc95362c8709926c079e4ff44645f78df6e`. The repository contains no model weights. Consult the respective upstream terms before redistribution.
+The [RF-DETR Seg Nano checkpoint](https://huggingface.co/Roboflow/rf-detr-seg-nano) is published by Roboflow. The [ONNX conversion](https://huggingface.co/PierreMarieCurie/rf-detr-onnx/blob/94f91976449c187be38e649863e3dadecc312437/rf-detr-seg-nano.onnx) is separate. Its expected SHA-256 is `8d4ee9744d56cbdfe0de410bd248bbc95362c8709926c079e4ff44645f78df6e`. The repository contains no model weights. Consult the respective upstream terms before redistribution.
 
 [Blind Video Temporal Consistency](https://perso.liris.cnrs.fr/nbonneel/consistency/temporalconsistency.pdf) describes using source video to guide the consistency of a processed sequence. [UnFlow](https://arxiv.org/abs/1711.07837) discusses occlusion-aware bidirectional flow. Edge Out uses its own local filtering rules with OpenCV DIS.
 
