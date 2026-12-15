@@ -1,6 +1,30 @@
 # Video Edge Out
 
-Cut a presenter out of a video on a Mac, or clean up the flicker in an existing alpha channel. The command-line tool writes a straight-alpha ProRes 4444 movie. The Python library also works directly on frames from your own segmentation model.
+Turn an SDR video into a transparent ProRes 4444 movie on Mac or Windows. Place it above any background in your editor. Video processing stays on your computer.
+
+## Start with a double-click
+
+1. [Download the ZIP](https://github.com/jihchuan/video-edge-out/archive/refs/heads/main.zip). Extract the entire folder to a writable location. Keep the launcher and its companion files together.
+2. On **Mac**, double-click **Cut Out Person.command**. On **Windows**, double-click **Cut Out Person.cmd**.
+3. Follow the first-run prompts below. Choose a short SDR video and leave the window open until it says **Finished**.
+4. Find **Your video - Transparent.mov** in **Outputs** inside the extracted folder. Repeat runs add a number. The original stays untouched.
+
+### First run
+
+| Computer | Setup |
+| --- | --- |
+| Apple Silicon Mac, macOS 15 or later | Accept Apple's Command Line Tools prompt if needed. If Python or FFmpeg is missing, the launcher offers to install it with Homebrew. If you lack Homebrew, use the official [Homebrew .pkg installer](https://docs.brew.sh/Installation), then reopen the launcher. |
+| Windows x64, experimental | The launcher offers to install missing Python and FFmpeg through [WinGet](https://learn.microsoft.com/windows/package-manager/winget/). Reopen the launcher after installation. For manual setup use [Python 3.11 or newer](https://www.python.org/downloads/windows/) and a [Windows FFmpeg build](https://ffmpeg.org/download.html). Put `ffmpeg`, `ffprobe` and either `python` or `py` on PATH. |
+
+The launcher creates a private Python environment in `.edgeout-env` and asks before installing NumPy and OpenCV from PyPI. It also offers to download a 123 MB RF-DETR model from Hugging Face. Type **y** and press Enter to accept a download. Windows uses this model for people and seats. On Mac, decline it to cut people without checking for chairs and sofas. After setup, the same folder works offline. The launcher verifies the model before use.
+
+The launcher scripts are unsigned. Your system may ask for permission to open them. Verify the source first. See [Apple's guidance for downloaded software](https://support.apple.com/en-us/102445). You can also use the [command line](#install-the-command-line-tool).
+
+Use constant-frame-rate Rec. 709 video. HDR phone footage needs conversion first. Allow several GB of free space per minute for the output, plus temporary masks. If a video player shows black behind the person, check the MOV over another layer in a video editor. Choose **Straight** for the alpha channel.
+
+**Privacy warning** — Transparent pixels can retain the original room and people in their hidden colour channels. The MOV can also carry the original audio. For a redacted result, flatten the composite over an opaque background and check the sound and picture.
+
+## What it looks like on Mac
 
 | Input | Cutout over navy |
 | --- | --- |
@@ -8,20 +32,29 @@ Cut a presenter out of a video on a Mac, or clean up the flicker in an existing 
 
 The source is an AI-generated portrait. The right image is an actual output frame from a short clip made from that portrait. This shows edge quality on a still subject. For temporal testing, see [how to check flicker](docs/quality.md).
 
+## How it works
+
+- **Mac** uses Apple Vision's accurate person segmentation and a second foreground mask. With the optional model, the tool checks for a supporting chair or sofa using repeated detections, contact and visible body posture. [Vision selects its compute device](https://developer.apple.com/documentation/vision/vnrequest/setcomputedevice(_:for:)). The tool has no custom Metal kernels.
+- **Windows** uses RF-DETR Seg Nano through OpenCV on the CPU. It checks contact with furniture without Apple's pose model. Hair, fingers and partially hidden seats can differ from the Mac result. Start with a short clip.
+- **Both** use optical flow, colour comparisons and nearby frames to reduce flicker. FFmpeg writes the movie with the first audio stream when present. No chat model, API key, login or per-video fee is required. Repairing an existing alpha channel needs no AI model.
+
 ## Choose an entry point
 
 | I have | Use | Requires |
 | --- | --- | --- |
-| An ordinary video | `edgeout cut` | macOS 15+ on Apple Silicon, Apple Command Line Tools, FFmpeg |
+| An ordinary video on Mac | `edgeout cut` | macOS 15+ on Apple Silicon, Apple Command Line Tools, FFmpeg |
+| An ordinary video on Windows or a CPU cut on Mac | `edgeout cut --portable-model models/seat.onnx` | RF-DETR Seg Nano, FFmpeg |
 | A straight-alpha movie | `edgeout refine` | FFmpeg |
 | A finished ProRes cutout to inspect | `edgeout review` | FFmpeg |
 | BGR frames and masks from my own model | `edgeout.stabilize` | Python, NumPy, OpenCV contrib |
 
-The three commands print JSON to stdout. Video processing runs locally. The optional chair model is a separate download. No account, API key, or model service is required.
+The three commands print JSON to stdout. The double-click launchers also show setup and progress messages.
 
-**Privacy warning** — A transparent movie can still contain the original room and people in its hidden colour channels. It can also carry the original audio. To share a redacted result, composite over an opaque background, flatten to a new video, and check the sound and picture.
+## Install the command-line tool
 
-## Install on macOS
+Skip this section if you use the double-click launchers.
+
+### macOS
 
 Tested on Apple Silicon with Python 3.11, OpenCV contrib 5.1 and FFmpeg 9.1. Use a fresh virtual environment. If `xcrun --find swiftc` fails, install Apple's Command Line Tools with `xcode-select --install` first.
 
@@ -33,7 +66,20 @@ python -m pip install "git+https://github.com/jihchuan/video-edge-out.git"
 edgeout --help
 ```
 
-From a cloned checkout use `python -m pip install .` instead. Choose a recent FFmpeg build with `ffprobe`, `prores_ks` and `ffv1`. The frame filter and existing-alpha commands do not call Apple Vision. Other operating systems have not been tested.
+From an extracted or cloned checkout use `python -m pip install .` instead. Choose a recent FFmpeg build with `ffprobe`, `prores_ks` and `ffv1`.
+
+### Windows
+
+Run these commands in Command Prompt from the extracted folder with Python and FFmpeg installed. The last line uses the [model download](#keep-a-supporting-chair-or-sofa). If you used the launcher with the model, it already exists in `models`.
+
+```bat
+py -3 -m venv .venv
+.venv\Scripts\activate.bat
+python -m pip install .
+edgeout cut "speaker.mp4" --portable-model models/seat.onnx --keep-seat -o "speaker-alpha.mov"
+```
+
+Omit `--keep-seat` for people only. The portable model also works on Mac. Linux has no desktop launcher and has not been tested.
 
 ## Make a cutout
 
@@ -42,13 +88,11 @@ edgeout cut "speaker.mp4" -o "speaker-alpha.mov"
 edgeout review "speaker-alpha.mov"
 ```
 
-Place the MOV above your new background in Final Cut Pro or another editor. Choose **Straight** if the editor asks how to interpret the alpha. The preview in a plain video player may look black behind the subject.
-
-Use SDR Rec. 709 footage with square pixels, a constant frame rate and an ordinary timeline starting at zero. The tool reads the first video stream, copies the first audio stream when present and leaves the source untouched. It refuses to overwrite an output. Subtitles, chapters, additional tracks and most metadata are omitted. Allow several GB per minute for ProRes, plus temporary masks during a cut. Start with a short excerpt.
+The Mac cut uses Apple Vision. The review runs without a model. Use square pixels and a timeline starting at zero. The tool reads the first video stream and refuses to overwrite an output. It omits subtitles, chapters, additional tracks and most metadata.
 
 ### Keep a supporting chair or sofa
 
-By default the tool looks for people. For seating, download this specific [RF-DETR Seg Nano ONNX export](https://huggingface.co/PierreMarieCurie/rf-detr-onnx/blob/94f91976449c187be38e649863e3dadecc312437/rf-detr-seg-nano.onnx) once. The tool verifies the exact file before loading it.
+The Mac CLI looks for people by default. For seating on Mac or any portable cut, save this specific [RF-DETR Seg Nano ONNX export](https://huggingface.co/PierreMarieCurie/rf-detr-onnx/blob/94f91976449c187be38e649863e3dadecc312437/rf-detr-seg-nano.onnx) as `models/seat.onnx`. The tool verifies the exact file before loading it. On Mac you can do this in Terminal.
 
 ```sh
 mkdir -p models
@@ -56,7 +100,7 @@ curl -fL "https://huggingface.co/PierreMarieCurie/rf-detr-onnx/resolve/94f919764
 edgeout cut "interview.mp4" --seat-model models/seat.onnx -o "interview-alpha.mov"
 ```
 
-This checks repeated detections, contact with the subject and, when visible, leg posture. It can miss cropped furniture or include a nearby chair. It does not select an individual speaker, keep every prop, or promise to retain a desk. See [model details and limitations](docs/quality.md).
+Seating detection can miss cropped furniture or include a nearby chair. It does not select an individual speaker or promise to retain a desk. See [model details and limitations](docs/quality.md).
 
 ### Clean up an existing cutout
 
@@ -70,10 +114,14 @@ Use a straight-alpha movie, ideally ProRes 4444 with original colours behind its
 ## Python
 
 ```python
-from edgeout import cutout, refine_movie, review
+from edgeout import cutout, cutout_portable, refine_movie, review
 
+# Apple Vision on Mac
 result = cutout("speaker.mp4", "speaker-alpha.mov")
 print(review(result)["peaks"])
+
+# Alternatively, on Windows or Mac
+result = cutout_portable("speaker.mp4", "cpu-alpha.mov", "models/seat.onnx", keep_seat=True)
 
 # For an independent cutout from another application
 clean = refine_movie("from-editor.mov", "clean.mov")
@@ -98,7 +146,7 @@ assert fixed[2][40, 60] == 255
 
 In a project with the package installed, paste this request. Replace the two file names as needed.
 
-> Run `edgeout cut "speaker.mp4" -o "speaker-alpha.mov"` locally. Keep all media out of Git. Run `edgeout review` on the output and inspect the top timestamps against dark and pale backgrounds. Check frame count, audio, fingers and hair. Report any remaining issues. Do not upload any footage.
+> Run `edgeout cut "speaker.mp4" -o "speaker-alpha.mov"` locally. On Windows add `--portable-model models/seat.onnx --keep-seat`. Keep all media out of Git. Run `edgeout review` on the output and inspect the top timestamps against dark and pale backgrounds. Check frame count, audio, fingers and hair. Report any remaining issues. Do not upload any footage.
 
 [Agent instructions](AGENTS.md) include the command contract, verification steps and how to run the tests. [Quality notes](docs/quality.md) explain what the scores measure and where the method can fail.
 

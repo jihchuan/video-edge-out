@@ -14,3 +14,10 @@
 !/docs/*.md
 !/docs/presenter.jpg
 !/docs/result.jpg
+!/Cut Out Person.command
+!/Cut Out Person.cmd
+!/launch.py
+!/.gitattributes
+!/.github/
+!/.github/workflows/
+!/.github/workflows/windows.yml
