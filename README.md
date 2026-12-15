@@ -210,6 +210,8 @@ For a review without another render, ask either agent to “Check my transparent
 
 **Privacy and quality.** The engine runs locally. Your agent may send prompts, file paths and command output to its provider. The skill asks for permission before sharing frames or audio for visual review. Use the standalone tool for fully offline work after setup. The skill uses the same cutout models. [Flicker scores](docs/quality.md) help locate problems and can miss persistent errors.
 
-## Use in your project
+## License
 
-You may download, install and run Video Edge Out and call it as a dependency in your projects. This permission covers use of the tool. No broader license for redistributing its source has been selected. Third-party software and model weights have their own terms.
+Video Edge Out, including its launchers, Python library, Codex and Claude Code skill, and documentation, is available under the [MIT License](LICENSE). You can use, modify and redistribute it, including in commercial projects. Include the copyright and permission notices in all copies or substantial portions of the software.
+
+Third-party software and [model weights](docs/quality.md) have their own terms. Check those terms before bundling them with your project.
