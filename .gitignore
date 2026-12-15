@@ -1,0 +1,16 @@
+# Keep video jobs, model downloads and local build products out of commits.
+*
+!/.gitignore
+!/README.md
+!/AGENTS.md
+!/LICENSE
+!/pyproject.toml
+!/edgeout/
+!/edgeout/*.py
+!/edgeout/*.swift
+!/tests/
+!/tests/*.py
+!/docs/
+!/docs/*.md
+!/docs/presenter.jpg
+!/docs/result.jpg
