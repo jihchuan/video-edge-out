@@ -1,5 +1,8 @@
 name: Windows cutout
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+  push:
+    branches: [desktop-launchers]
 permissions:
   contents: read
 jobs:
