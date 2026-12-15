@@ -1,0 +1,46 @@
+name: Windows cutout
+on:
+  workflow_dispatch:
+  push:
+    branches: [desktop-launchers]
+permissions:
+  contents: read
+jobs:
+  cutout:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          path: Video Edge Out
+      - name: Prepare FFmpeg 9.1 from the Windows package manifest
+        shell: pwsh
+        run: |
+          $url = 'https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-full_build.zip'
+          $zip = Join-Path $env:RUNNER_TEMP 'ffmpeg.zip'
+          Invoke-WebRequest $url -OutFile $zip
+          if ((Get-FileHash $zip).Hash -ne 'F9A83BE8F97B8989A223A15E4AF234ACCD0842BACF7C126AF5A3AAE759785E48') {
+            throw 'Unexpected FFmpeg archive'
+          }
+          Expand-Archive $zip -DestinationPath $env:RUNNER_TEMP
+          Join-Path $env:RUNNER_TEMP 'ffmpeg-9.1-full_build\bin' >> $env:GITHUB_PATH
+      - name: Make a clip from the public generated presenter
+        shell: pwsh
+        working-directory: Video Edge Out
+        run: |
+          Set-Content -Path setup.txt -Value @('y','y') -Encoding ascii
+          ffmpeg -v error -loop 1 -framerate 24 -i docs/presenter.jpg -f lavfi -i sine=duration=0.5 -t 0.5 -vf scale=576:384 -pix_fmt yuv420p -c:v libx264 -c:a aac "Studio input.mp4"
+      - name: Use the Windows launcher and verify the first cut
+        shell: cmd
+        working-directory: Video Edge Out
+        run: |
+          call "Cut Out Person.cmd" "Studio input.mp4" < setup.txt
+          if errorlevel 1 exit /b 1
+          .edgeout-env\Scripts\python.exe -B tests\check_presenter.py "Studio input.mp4" "Outputs\Studio input - Transparent.mov"
+          if errorlevel 1 exit /b 1
+          call "Cut Out Person.cmd" --refine "Outputs\Studio input - Transparent.mov" <nul
+          if errorlevel 1 exit /b 1
+          .edgeout-env\Scripts\python.exe -B -m edgeout review "Outputs\Studio input - Transparent - Refined.mov"
+          if errorlevel 1 exit /b 1
+          .edgeout-env\Scripts\python.exe -B -m unittest discover -s tests -v

@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "video-edge-out"
-version = "0.1.0"
-description = "Cut out people with Apple Vision or stabilize an existing video alpha channel"
+version = "0.2.0"
+description = "Cut out people with Apple Vision or RF-DETR and stabilize video alpha channels"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = ["numpy>=1.26", "opencv-contrib-python>=5.1,<6"]

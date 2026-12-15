@@ -3,6 +3,7 @@
 from contextlib import contextmanager
 from dataclasses import dataclass
 from fractions import Fraction
+from functools import partial
 import hashlib
 import json
 from pathlib import Path
@@ -76,7 +77,7 @@ def _seat_model(path):
     with model.open("rb") as data:
         digest = hashlib.file_digest(data, "sha256").hexdigest()
     if digest != _MODEL_SHA:
-        raise ValueError("Unexpected seat model checksum. See the RF-DETR download in the README.")
+        raise ValueError("Unexpected RF-DETR checksum. See the model download in the README.")
     return model
 
 
@@ -155,9 +156,9 @@ def _render(src, mask, movie):
     return count
 
 
-def _run(video, output, *, existing, model=None):
+def _run(video, output, segment=None):
     src = _probe(Path(video).expanduser().resolve(strict=True))
-    if existing and not src.alpha:
+    if segment is None and not src.alpha:
         raise ValueError("Refine needs straight alpha. For an ordinary movie use 'edgeout cut'.")
     target = Path(output).expanduser().absolute()
     if target.suffix.lower() != ".mov":
@@ -169,9 +170,8 @@ def _run(video, output, *, existing, model=None):
         temp = Path(folder)
         movie = temp / "result.mov"
         mask = expected = None
-        if not existing:
-            from .vision import segment
-            mask, expected = segment(src.path, temp, src.width, src.height, src.rate, _seat_model(model))
+        if segment is not None:
+            mask, expected = segment(src.path, temp, src.width, src.height, src.rate)
         count = _render(src, mask, movie)
         if expected is not None and count != expected:
             raise RuntimeError("Mask and output frame counts differ.")
@@ -194,9 +194,18 @@ def _run(video, output, *, existing, model=None):
 
 def cutout(video, output, *, seat_model=None) -> Path:
     """Segment people on macOS and optionally include a detected supporting seat."""
-    return _run(video, output, existing=False, model=seat_model)
+    from .vision import segment
+    return _run(video, output, partial(segment, seat_model=_seat_model(seat_model)))
+
+
+def cutout_portable(video, output, model, *, keep_seat=False) -> Path:
+    """Segment people with the verified RF-DETR model on CPU, without Apple Vision."""
+    from .portable import segment
+    if model is None:
+        raise ValueError("The portable cut requires the RF-DETR Seg Nano model.")
+    return _run(video, output, partial(segment, model=_seat_model(model), keep_seat=keep_seat))
 
 
 def refine_movie(video, output) -> Path:
     """Stabilize a straight-alpha movie without running a segmentation model."""
-    return _run(video, output, existing=True)
+    return _run(video, output)
