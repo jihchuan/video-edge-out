@@ -1,0 +1,4 @@
+interface:
+  display_name: "Video Edge Out"
+  short_description: "Cut people out of videos and check for flicker"
+  default_prompt: "Use $video-edge-out to cut the person out of my video, keep their supporting chair if present, and check the transparent MOV for flicker."
