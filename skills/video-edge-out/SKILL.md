@@ -1,5 +1,6 @@
 ---
 name: video-edge-out
+license: MIT
 description: Cut people out of local videos for background replacement, optionally keep a supporting chair or sofa, export transparent ProRes 4444, or check and reduce edge flicker in existing video cutouts. Use for human video matting on Mac or Windows, not still images or object removal.
 ---
 

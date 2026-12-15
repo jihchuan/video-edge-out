@@ -7,6 +7,8 @@ name = "video-edge-out"
 version = "0.2.0"
 description = "Cut out people with Apple Vision or RF-DETR and stabilize video alpha channels"
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.11"
 dependencies = ["numpy>=1.26", "opencv-contrib-python>=5.1,<6"]
 
