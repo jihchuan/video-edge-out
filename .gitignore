@@ -21,3 +21,8 @@
 !/.github/
 !/.github/workflows/
 !/.github/workflows/windows.yml
+!/skills/
+!/skills/video-edge-out/
+!/skills/video-edge-out/SKILL.md
+!/skills/video-edge-out/agents/
+!/skills/video-edge-out/agents/openai.yaml

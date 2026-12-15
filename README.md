@@ -1,6 +1,8 @@
 # Video Edge Out
 
-Turn an SDR video into a transparent ProRes 4444 movie on Mac or Windows. Place it above any background in your editor. Video processing stays on your computer.
+Cut people out of SDR videos on Mac or Windows and replace the background in your editor. Video Edge Out reduces edge flicker and can keep a chair or sofa supporting the person. It exports a transparent ProRes 4444 movie on your computer.
+
+[Double-click the standalone tool](#start-with-a-double-click) · [Install the Codex or Claude Code skill](#use-with-codex-or-claude-code) · [Use the command line](#install-the-command-line-tool) · [Use Python](#python)
 
 ## Start with a double-click
 
@@ -144,11 +146,69 @@ assert fixed[2][40, 60] == 255
 
 ## Use with Codex or Claude Code
 
-In a project with the package installed, paste this request. Replace the two file names as needed.
+The [Video Edge Out skill](skills/video-edge-out/SKILL.md) teaches either agent to run the local tool, check the saved movie and flag possible flicker. The standalone launchers work independently. You can install the skill for one agent or both.
 
-> Run `edgeout cut "speaker.mp4" -o "speaker-alpha.mov"` locally. On Windows add `--portable-model models/seat.onnx --keep-seat`. Keep all media out of Git. Run `edgeout review` on the output and inspect the top timestamps against dark and pale backgrounds. Check frame count, audio, fingers and hair. Report any remaining issues. Do not upload any footage.
+### Install once
 
-[Agent instructions](AGENTS.md) include the command contract, verification steps and how to run the tests. [Quality notes](docs/quality.md) explain what the scores measure and where the method can fail.
+1. [Download the ZIP](https://github.com/jihchuan/video-edge-out/archive/refs/heads/main.zip), extract it to a permanent folder and [run the launcher](#start-with-a-double-click) on a short clip to complete setup. Skip this step if you already have the current folder and a working engine.
+2. Open the extracted folder in your agent and paste the install request below, or run the commands for your agent in a terminal **in the folder containing this README**. Both methods link to the same tool. Keep this folder in place.
+3. Start a new local session in your video project. Type `$video-edge-out` in Codex or `/video-edge-out` in Claude Code. If it doesn't appear, restart the app and check that the link opens a folder containing `SKILL.md`.
+
+**Install through chat**
+
+```text
+Install the Video Edge Out skill from this folder for the agent I'm using. Follow the README for my operating system. Preserve any existing installation. Check that the skill resolves to this folder and that the local engine, ffmpeg and ffprobe work. Ask before downloading anything. Do not open any videos.
+```
+
+**Mac · Terminal · Codex**
+
+```sh
+mkdir -p "$HOME/.agents/skills"
+ln -s "$PWD/skills/video-edge-out" "$HOME/.agents/skills/"
+```
+
+**Mac · Terminal · Claude Code**
+
+```sh
+mkdir -p "$HOME/.claude/skills"
+ln -s "$PWD/skills/video-edge-out" "$HOME/.claude/skills/"
+```
+
+**Windows · Command Prompt (cmd.exe) · Codex**
+
+```bat
+if not exist "%USERPROFILE%\.agents\skills" mkdir "%USERPROFILE%\.agents\skills"
+mklink /J "%USERPROFILE%\.agents\skills\video-edge-out" "%CD%\skills\video-edge-out"
+```
+
+**Windows · Command Prompt (cmd.exe) · Claude Code**
+
+```bat
+if not exist "%USERPROFILE%\.claude\skills" mkdir "%USERPROFILE%\.claude\skills"
+mklink /J "%USERPROFILE%\.claude\skills\video-edge-out" "%CD%\skills\video-edge-out"
+```
+
+These commands use the default personal skill folders for [Codex](https://developers.openai.com/codex/skills/) and [Claude Code](https://code.claude.com/docs/en/skills). If an entry already exists, check where it points before changing it. Updating the tool in place updates the linked skill. To uninstall, remove only the link or junction you created.
+
+### Try it in a local chat
+
+Replace the example filenames with your own. Use absolute paths for files outside the current project.
+
+**Codex**
+
+```text
+$video-edge-out Cut the speaker out of "Interview 01.mp4". Keep the chair if they are sitting on it. Save a transparent MOV and report possible flicker with timestamps.
+```
+
+**Claude Code**
+
+```text
+/video-edge-out Cut the people out of "Studio.mp4" without furniture. Check the transparent MOV and confirm the audio is present.
+```
+
+For a review without another render, ask either agent to “Check my transparent ProRes 4444 movie for edge flicker and list the timestamps. Leave the file unchanged.”
+
+**Privacy and quality.** The engine runs locally. Your agent may send prompts, file paths and command output to its provider. The skill asks for permission before sharing frames or audio for visual review. Use the standalone tool for fully offline work after setup. The skill uses the same cutout models. [Flicker scores](docs/quality.md) help locate problems and can miss persistent errors.
 
 ## Use in your project
 
